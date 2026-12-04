@@ -35,8 +35,29 @@ function speak(text) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Full-page copy of the app, for when it runs embedded in a frame that blocks cameras.
+const STANDALONE_URL = 'https://sspyfix1.github.io/CammyChess/#/camera';
+const inFrame = () => { try { return window.self !== window.top; } catch { return true; } };
+
+// True when the page is embedded somewhere that forbids camera access.
+function cameraBlockedByFrame() {
+  const policy = document.permissionsPolicy || document.featurePolicy;
+  try { if (policy && policy.allowsFeature && !policy.allowsFeature('camera')) return true; } catch { /* unknown */ }
+  return false;
+}
+
+function openInTabHtml() {
+  return inFrame() ? `<p><a class="btn primary" href="${STANDALONE_URL}" target="_blank" rel="noopener">Open CammyChess in its own tab ↗</a></p>` : '';
+}
+
 // ---------- Setup dialog ----------
 export function openCameraSetup(app, preset = {}) {
+  if (cameraBlockedByFrame()) {
+    modal(`<h2>📷 Board Cam</h2>
+      <p>This copy of CammyChess is embedded in another page that doesn't allow camera access.</p>
+      ${openInTabHtml() || '<p class="muted small">Open CammyChess directly in a browser tab to use the camera.</p>'}`);
+    return;
+  }
   if (!cameraSupported() || !window.isSecureContext) {
     modal(`<h2>📷 Board Cam</h2>
       <p>Your browser won't give this page access to a camera.</p>
@@ -542,9 +563,11 @@ export class CameraController extends PlayController {
           try {
             if (!feed.running) await feed.start(this.prefs.deviceId).catch(() => feed.start());
           } catch (err) {
-            stage.querySelector('.cam-wait').textContent = err && err.name === 'NotAllowedError'
-              ? 'Camera permission was denied. Allow camera access for this site in your browser settings, then try again.'
+            const wait = stage.querySelector('.cam-wait');
+            wait.textContent = err && err.name === 'NotAllowedError'
+              ? 'Camera access was blocked. Allow the camera for this site in your browser settings, then try again.'
               : 'No camera could be opened. ' + (err && err.message ? err.message : '');
+            if (inFrame()) wait.insertAdjacentHTML('beforeend', `<br><br>CammyChess is running inside another page, which may block cameras. ${openInTabHtml()}`);
             return;
           }
           stage.classList.add('live');
