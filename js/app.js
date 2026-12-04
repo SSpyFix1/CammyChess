@@ -11,6 +11,7 @@ import { PuzzleController, dailyPuzzle, openPuzzleThemes, themeName } from './mo
 import { AnalysisController } from './modes/analysis.js';
 import { ReviewController } from './modes/review.js';
 import { OnlineController } from './modes/online.js';
+import { CameraController, openCameraSetup } from './modes/camera.js';
 import { modal, toast, confirmDialog, download } from './ui.js';
 
 const BOARD_THEMES = [
@@ -56,6 +57,17 @@ function route(r, arg) {
         app.view.panel.querySelector('[data-new]').onclick = () => openPlaySetup(app);
         app.go('game');
         openPlaySetup(app);
+      } else app.go('game');
+      break;
+    case 'camera':
+      if (!(app.view.ctrl instanceof CameraController) || app.view.ctrl.over) {
+        app.view.setController(null);
+        app.view.reset(new Chess());
+        app.view.setPlayers({ name: 'Bot', avatar: '🤖' }, { name: getProfile().name, avatar: getProfile().avatar });
+        app.view.panel.innerHTML = '<div class="panel-head"><div class="panel-title">📷 Board Cam</div></div><div class="center-box"><p class="muted small">Play a bot on your real chessboard using your camera.</p><button class="btn primary big" data-new>New game</button></div>';
+        app.view.panel.querySelector('[data-new]').onclick = () => openCameraSetup(app);
+        app.go('game');
+        openCameraSetup(app);
       } else app.go('game');
       break;
     case 'friend': app.go('game'); openPlaySetup(app, { opponent: 'local' }); app.activeRoute = 'play'; break;
@@ -121,7 +133,7 @@ function stats() {
 function gameRow(g) {
   const r = resultFor(g);
   const opp = g.humanColor ? (g.humanColor === 'w' ? g.black : g.white) : `${g.white} vs ${g.black}`;
-  const icon = { bot: '🤖', local: '👥', online: '🌐' }[g.mode] || '♟';
+  const icon = { bot: '🤖', local: '👥', online: '🌐', camera: '📷' }[g.mode] || '♟';
   return `<div class="game-row">
     <span class="gr-icon" title="${esc(g.mode)}">${icon}</span>
     <span class="gr-opp">${esc(opp)}<small>${esc(g.opening || '')}</small></span>
@@ -165,13 +177,14 @@ function renderHome() {
       </header>
       <div class="tiles">
         <button class="tile big accent" data-go="play"><span class="tile-ico">🤖</span><b>Play Computer</b><small>8 bots from 400 to 2500</small></button>
+        <button class="tile big" data-go="camera"><span class="tile-ico">📷</span><b>Play on a Real Board</b><small>Your camera reads your moves; the bot shows its reply</small></button>
         <button class="tile big" data-go="online"><span class="tile-ico">🌐</span><b>Play Online</b><small>Quick pairing &amp; invite links</small></button>
         <button class="tile" data-go="friend"><span class="tile-ico">👥</span><b>Play a Friend</b><small>Pass &amp; play</small></button>
         <button class="tile" data-go="puzzles"><span class="tile-ico">🧩</span><b>Puzzles</b><small>Rated tactics</small></button>
         <button class="tile" data-go="rush"><span class="tile-ico">⚡</span><b>Puzzle Rush</b><small>3 minutes, 3 strikes</small></button>
         <button class="tile" data-go="analysis"><span class="tile-ico">🔍</span><b>Analysis</b><small>Engine &amp; board editor</small></button>
-        <button class="tile big" data-go="openings"><span class="tile-ico">📖</span><b>Openings</b><small>Explore ${OPENINGS.length} lines</small></button>
-        <button class="tile big" data-go="themes"><span class="tile-ico">🎯</span><b>Puzzle Themes</b><small>Practice a pattern</small></button>
+        <button class="tile" data-go="openings"><span class="tile-ico">📖</span><b>Openings</b><small>Explore ${OPENINGS.length} lines</small></button>
+        <button class="tile" data-go="themes"><span class="tile-ico">🎯</span><b>Puzzle Themes</b><small>Practice a pattern</small></button>
       </div>
       <div class="home-grid">
         <section class="card daily">
@@ -235,7 +248,7 @@ function renderProfile(filter = 'all') {
       <section class="card">
         <div class="row between wrap"><h3>Game archive</h3>
           <div class="seg small" data-filter>
-            ${['all', 'bot', 'online', 'local'].map((f) => `<button data-f="${f}" class="${f === filter ? 'on' : ''}">${{ all: 'All', bot: 'Bots', online: 'Online', local: 'Friends' }[f]}</button>`).join('')}
+            ${['all', 'bot', 'camera', 'online', 'local'].map((f) => `<button data-f="${f}" class="${f === filter ? 'on' : ''}">${{ all: 'All', bot: 'Bots', camera: 'Real board', online: 'Online', local: 'Friends' }[f]}</button>`).join('')}
           </div></div>
         <div class="game-list">${games.map(gameRow).join('') || '<p class="muted">No games here yet.</p>'}</div>
       </section>

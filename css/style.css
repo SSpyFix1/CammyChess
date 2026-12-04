@@ -425,6 +425,40 @@ pre.code { background: var(--bg); border: 1px solid var(--line); padding: 8px 14
 .eco { color: var(--accent2); font-weight: 700; font-size: .78rem; }
 .op-search { max-width: 280px; }
 
+/* ---------- board cam ---------- */
+.cam-status { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.cam-status.bot { border-color: var(--blue); background: linear-gradient(135deg, rgba(90, 169, 255, .18), rgba(90, 169, 255, .04)), var(--card); }
+.cs-main { font-weight: 700; font-size: 1.05rem; }
+.cs-move { font-size: 1.35rem; color: var(--blue); margin-left: 2px; }
+.cs-sub { color: var(--muted); font-size: .88rem; }
+.cs-alert { font-size: .85rem; border-radius: 8px; padding: 7px 9px; width: 100%; box-sizing: border-box; }
+.cs-alert.warn { background: rgba(245, 185, 66, .14); color: var(--warn); }
+.cs-alert.bad { background: rgba(242, 85, 90, .14); color: var(--bad); }
+.cs-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.cam-preview { position: relative; border-radius: 10px; overflow: hidden; background: #000; line-height: 0; }
+.cam-preview video, .cam-stage video { width: 100%; height: auto; display: block; }
+.cam-preview canvas, .cam-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cam-motion { position: absolute; top: 6px; right: 6px; line-height: 1.4; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 20px; background: rgba(0, 0, 0, .6); color: var(--warn); opacity: 0; transition: opacity .15s; }
+.cam-motion.on { opacity: 1; }
+.cam-tools .btn.sm:first-child { flex: 1; }
+.cam-settings summary { cursor: pointer; color: var(--muted); font-size: .88rem; padding: 4px 0; }
+.cam-settings input[type=range] { width: 110px; accent-color: var(--accent); }
+.cam-steps { margin: 6px 0 12px; padding-left: 20px; color: var(--muted); font-size: .9rem; line-height: 1.5; }
+.cam-steps b { color: var(--text); }
+.cam-stage { position: relative; background: #000; border-radius: 12px; overflow: hidden; min-height: 200px; line-height: 0; }
+.cam-calib { display: flex; justify-content: center; background: #000; border-radius: 12px; }
+.cam-stage video { width: auto; max-width: 100%; max-height: 52vh; margin: 0 auto; }
+.cam-stage canvas { cursor: crosshair; touch-action: none; }
+.cam-stage:not(.live) canvas { pointer-events: none; }
+.cam-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; line-height: 1.4; }
+.cam-stage.live .cam-wait { display: none; }
+.cam-calib-msg { min-height: 2.6em; margin: 8px 0 4px; }
+.cam-calib-tools .cam-select { flex: 1 1 200px; width: auto; }
+.cam-calib-tools .btn { flex: 0 0 auto; }
+.promo-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.promo-pick .btn { flex-direction: column; padding: 12px 4px; }
+.promo-pick .btn span { font-size: 2rem; line-height: 1; }
+
 /* ---------- responsive ---------- */
 @media (max-width: 1100px) {
   .game-layout { grid-template-columns: minmax(0, 1fr) 320px; padding: 12px; }

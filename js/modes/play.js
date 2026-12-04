@@ -281,14 +281,14 @@ export class PlayController {
     };
     const opening = findOpening(view.chess.history());
     const headers = {
-      Event: this.bot ? `vs ${this.bot.name}` : 'Pass and play', White: names.w, Black: names.b, Result: result,
+      Event: this.opts.event || (this.bot ? `vs ${this.bot.name}` : 'Pass and play'), White: names.w, Black: names.b, Result: result,
       WhiteElo: this.bot ? (this.human === 'w' ? prof.ratings.bot - (delta || 0) : this.bot.elo) : '?',
       BlackElo: this.bot ? (this.human === 'b' ? prof.ratings.bot - (delta || 0) : this.bot.elo) : '?',
       TimeControl: this.tc ? `${this.tc.base / 1000}+${this.tc.inc / 1000}` : '-', Termination: reason,
     };
     if (opening) { headers.ECO = opening.eco; headers.Opening = opening.name; }
     this.record = addGame({
-      mode: this.bot ? 'bot' : 'local', white: names.w, black: names.b,
+      mode: this.opts.mode || (this.bot ? 'bot' : 'local'), white: names.w, black: names.b,
       whiteElo: headers.WhiteElo, blackElo: headers.BlackElo, result, reason,
       pgn: view.chess.pgn(headers), tc: this.opts.tc, opening: opening ? opening.name : null,
       humanColor: this.bot ? this.human : null, botId: this.bot ? this.bot.id : null,

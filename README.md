@@ -7,6 +7,7 @@ A full chess platform that runs in your browser: play bots or friends, play onli
 | Area | What you get |
 |---|---|
 | **Play vs computer** | 8 bots from ~400 to ~2500 (Pip → Titan) with their own personalities, choice of colour, 9 time controls, hints, takebacks, draw offers, bot chat, rating vs bots |
+| **Play on a real board** | Point your laptop webcam or phone camera at a physical chessboard and play a bot. Your moves are read from the camera; the bot's reply is shown on screen with an arrow (and read aloud) for you to make on the board. Handles captures, castling, en passant and promotion; warns you if you make the bot's move wrongly; games are saved for Game Review |
 | **Play a friend** | Pass-and-play on one device with clocks and auto-flip |
 | **Play online** | Quick pairing by time control, open-challenge lobby, private invite links, server-validated moves, server clocks with increment, chat, draw offers, resign/abort, rematch (colours swap), reconnect within 30 s, online Elo |
 | **Puzzles** | Rated puzzles (Elo for you and the puzzle), hints, show solution, streaks, puzzle themes (mates, forks, pins, skewers…). Every solution was checked by the engine (`tools/build-puzzles.mjs`) |
@@ -36,13 +37,28 @@ Then open http://localhost:8080. Set `PORT` to change the port.
 
 Everything except online multiplayer is a static site, so you can host the repo on GitHub Pages, Netlify and so on. It has to be served over HTTP, because opening `index.html` as a file won't load the engine worker. For a quick local test you can run `python3 -m http.server`.
 
+## Playing on a real board
+
+Open **Real Board** in the menu, pick a bot and your colour, then:
+
+1. Set up your board in the starting position.
+2. Put the camera where it can see the whole board and won't move: a phone on a stand or a stack of books, or a webcam on a stand. Looking straight down is best, but a view from behind either player works too. Avoid strong shadows falling across the board.
+3. Tap the four corners of the playing area. CammyChess works out which side White is on and labels a1 and h8 so you can check (tap **Rotate** if they're wrong).
+4. Play your move on the board and take your hand away. The move is read about a second later. When the bot replies, make its move on the board. The screen tells you if what you did doesn't match.
+
+If a move is misread you can drag it on the screen board instead, or use **Takeback** and then **Board matches** once the real board matches the screen. If moves are missed or shadows are mistaken for moves, change **Sensitivity** under *Camera settings*.
+
+How it works: the camera image is mapped onto an 8×8 grid using the corners you tapped. When the board goes still after your hand leaves it, each square is compared with how it looked after the previous move, and the legal move that best explains the change is chosen. Because the game starts from the known starting position, the app never has to recognise individual piece types. It does learn what empty squares and White and Black pieces look like, which helps tell moves apart.
+
+Browsers only allow camera access on secure pages: **https://** or `http://localhost`. On a laptop, `npm start` and http://localhost:8080 works. To use your **phone's** camera, open the site from an https address (e.g. after deploying it to GitHub Pages, Netlify or similar). A plain `http://192.168…` LAN address will not get camera access.
+
 ## Tests
 
 ```bash
 npm test
 ```
 
-The tests cover move generation (perft on 5 standard positions), SAN/PGN round trips, draw rules, opening lines and puzzle solutions.
+The tests cover move generation (perft on 5 standard positions), SAN/PGN round trips, draw rules, opening lines and puzzle solutions. The board-camera tests render synthetic camera images of a board seen in perspective, then check orientation detection and move reading through a whole game with castling, en passant and promotion.
 
 To regenerate the puzzle set after editing the candidates:
 
@@ -59,7 +75,8 @@ js/engine.js                  AI: alpha-beta, quiescence, null-move, LMR, evalua
 js/engine-worker.js           runs the engine off the main thread
 js/board.js                   interactive board component
 js/game-view.js               board + player bars + clocks + move list
-js/modes/                     play, puzzles, analysis, review, online
+js/modes/                     play, puzzles, analysis, review, online, camera (real board)
+js/vision/                    board camera: geometry, square comparison, move inference, camera feed
 js/app.js                     routing, home, profile, settings, openings
 server/server.js              static server + WebSocket game server
 tools/build-puzzles.mjs       engine-verified puzzle builder
