@@ -494,3 +494,36 @@ pre.code { background: var(--bg); border: 1px solid var(--line); padding: 8px 14
   .tc-grid.compact { grid-template-columns: repeat(3, 1fr); }
   .daily-body { flex-direction: column; align-items: flex-start; }
 }
+
+/* ---------- phone camera (pairing on the computer) ---------- */
+.cam-stage:not(.live) video { display: none; }
+.cam-stage.pairing .cam-wait { display: none; }
+.cam-stage.pairing { background: var(--card); }
+.cam-pair { display: flex; gap: 18px; align-items: center; padding: 18px; line-height: 1.45; flex-wrap: wrap; justify-content: center; }
+.cam-qr { flex: 0 0 auto; width: 200px; height: 200px; border-radius: 10px; overflow: hidden; background: #fff; }
+.cam-qr svg { width: 100%; height: 100%; display: block; }
+.cam-pair-text { flex: 1 1 240px; font-size: .9rem; }
+.cam-pair-text ol { margin: 8px 0; padding-left: 20px; color: var(--muted); }
+.cam-pair-text ol b { color: var(--text); }
+.cam-code { font-family: ui-monospace, monospace; letter-spacing: .05em; }
+.cam-pair-state { margin-top: 6px; }
+.cam-source-note a { display: block; margin-top: 4px; }
+.seg button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ---------- phone camera page (on the phone) ---------- */
+body.phonecam-on #app, body.phonecam-on #toast { display: none; }
+.phonecam { position: fixed; inset: 0; z-index: 50; background: #000; color: var(--text); display: flex; align-items: center; justify-content: center; }
+.pc-live { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.pc-live > video { width: 100%; height: 100%; object-fit: contain; }
+.pc-top { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: center; }
+.pc-pill { background: rgba(20, 24, 34, .85); border: 1px solid var(--line); padding: 8px 14px; border-radius: 20px; font-size: .9rem; font-weight: 600; text-align: center; }
+.pc-pill.ok { border-color: var(--good, #5fd38d); color: var(--good, #5fd38d); }
+.pc-pill.warn { border-color: var(--warn); }
+.pc-pill.bad { border-color: var(--bad, #ff6b6b); color: var(--bad, #ff6b6b); }
+.pc-note { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 52px); left: 12px; right: 12px; text-align: center; font-size: 1.15rem; font-weight: 700; background: rgba(90, 169, 255, .9); color: #fff; padding: 10px 14px; border-radius: 12px; }
+.pc-bottom { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.pc-tip { background: rgba(20, 24, 34, .85); padding: 8px 12px; border-radius: 10px; text-align: center; }
+.pc-bottom .row > * { flex: 1; }
+.pc-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; margin: 16px; max-width: 420px; display: flex; flex-direction: column; gap: 12px; line-height: 1.45; }
+.pc-card h2 { margin: 0; }
+.pc-code input { font-size: 1.4rem; text-align: center; letter-spacing: .08em; font-family: ui-monospace, monospace; }

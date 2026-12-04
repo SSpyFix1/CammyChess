@@ -26,6 +26,7 @@ export class CameraFeed {
     this.onFrame = null;       // (features, motion) every processed frame
     this.onStill = null;       // (averaged features) once the board settles after movement
     this.onMotion = null;      // () when movement starts
+    this.onTurned = null;      // () when the picture switches between portrait and landscape
     this.shouldRun = () => true; // processing pauses while this returns false
     this._timer = null;
     this._prev = null;
@@ -39,15 +40,29 @@ export class CameraFeed {
     const video = deviceId
       ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
       : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
-    this.stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
-    this.video.srcObject = this.stream;
+    const stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+    await this._attach(stream);
+    this.remote = false;
+    const track = stream.getVideoTracks()[0];
+    this.deviceId = track && track.getSettings ? track.getSettings().deviceId : deviceId;
+  }
+
+  // Use a stream from elsewhere (a phone sending its camera). The sender owns its tracks.
+  async startStream(stream) {
+    this.stop();
+    await this._attach(stream);
+    this.remote = true;
+    this.deviceId = 'phone';
+  }
+
+  async _attach(stream) {
+    this.stream = stream;
+    this.video.srcObject = stream;
     await this.video.play().catch(() => {});
     await new Promise((resolve) => {
       if (this.video.videoWidth) resolve();
       else this.video.addEventListener('loadedmetadata', resolve, { once: true });
     });
-    const track = this.stream.getVideoTracks()[0];
-    this.deviceId = track && track.getSettings ? track.getSettings().deviceId : deviceId;
     this._resize();
     this._loop();
   }
@@ -55,8 +70,9 @@ export class CameraFeed {
   stop() {
     clearTimeout(this._timer);
     this._timer = null;
-    if (this.stream) for (const t of this.stream.getTracks()) t.stop();
+    if (this.stream && !this.remote) for (const t of this.stream.getTracks()) t.stop();
     this.stream = null;
+    this.remote = false;
   }
 
   get running() { return !!this.stream; }
@@ -73,6 +89,9 @@ export class CameraFeed {
     const s = Math.min(1, PROC_MAX / Math.max(vw, vh));
     const w = Math.round(vw * s), h = Math.round(vh * s);
     if (this.canvas.width !== w || this.canvas.height !== h) {
+      // the picture turned between portrait and landscape (a phone rotated): the corners no longer fit
+      const turned = this.corners && this.canvas.width && (this.canvas.width > this.canvas.height) !== (w > h);
+      if (turned && this.onTurned) this.onTurned();
       this.canvas.width = w;
       this.canvas.height = h;
       if (this.corners) this.setCorners(this.corners);
@@ -117,7 +136,13 @@ export class CameraFeed {
   }
 
   _process() {
-    if (!this.sampler || document.hidden || !this.shouldRun()) return;
+    if (!this.sampler || document.hidden || !this.shouldRun()) { this._paused = true; return; }
+    if (this._paused) {
+      // the board may have changed while we weren't looking: check it once it's still
+      this._paused = false;
+      this._moving = true;
+      this._still = [];
+    }
     const f = this.features();
     if (!f) return;
     this._lastFeatures = f;

@@ -12,7 +12,8 @@ import { AnalysisController } from './modes/analysis.js';
 import { ReviewController } from './modes/review.js';
 import { OnlineController } from './modes/online.js';
 import { CameraController, openCameraSetup } from './modes/camera.js';
-import { modal, toast, confirmDialog, download } from './ui.js';
+import { openPhoneCam, closePhoneCam } from './modes/phonecam.js';
+import { modal, toast, confirmDialog, download, closeModal } from './ui.js';
 
 const BOARD_THEMES = [
   ['walnut', 'Walnut'], ['ocean', 'Ocean'], ['slate', 'Slate'], ['meadow', 'Meadow'],
@@ -47,7 +48,9 @@ const app = {
 // ---------- routing ----------
 function route(r, arg) {
   app.setRoute(r, arg ? `${r}/${arg}` : r);
+  if (r !== 'phonecam') closePhoneCam();
   switch (r) {
+    case 'phonecam': closeModal(); openPhoneCam(arg); break;
     case 'play':
       if (!(app.view.ctrl instanceof PlayController) || app.view.ctrl.over) {
         app.view.setController(null);
@@ -385,7 +388,7 @@ function boot() {
   document.querySelector('.menu-toggle').addEventListener('click', () => document.body.classList.toggle('nav-open'));
   window.addEventListener('hashchange', () => {
     const [r] = location.hash.replace(/^#\/?/, '').split('/');
-    if ((r || 'home') !== app.activeRoute) fromHash();
+    if ((r || 'home') !== app.activeRoute || r === 'phonecam') fromHash();
   });
   fromHash();
 }

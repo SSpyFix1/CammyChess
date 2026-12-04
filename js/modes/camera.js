@@ -9,6 +9,8 @@ import { settings } from '../storage.js';
 import { modal, toast } from '../ui.js';
 import { PlayController } from './play.js';
 import { CameraFeed, cameraSupported } from '../vision/camera.js';
+import { PhoneHost, phoneLinkSupported, phoneUrl } from '../vision/phonelink.js';
+import { qrSvg } from '../qr.js';
 import { orderCorners, isGoodQuad, boardToImage, applyH } from '../vision/geometry.js';
 import { squareDiffs, detectOrientation, learnModel, classify, squareToGrid, averageFeatures } from '../vision/vision.js';
 import { inferMove, sanToSpeech } from '../vision/infer.js';
@@ -51,24 +53,42 @@ function openInTabHtml() {
 }
 
 // ---------- Setup dialog ----------
+// Why this device's own camera can't be used here, or '' if it can.
+function deviceCameraProblem() {
+  if (cameraBlockedByFrame()) return 'frame';
+  if (!cameraSupported() || !window.isSecureContext) return 'insecure';
+  return '';
+}
+
 export function openCameraSetup(app, preset = {}) {
-  if (cameraBlockedByFrame()) {
-    modal(`<h2>📷 Board Cam</h2>
-      <p>This copy of CammyChess is embedded in another page that doesn't allow camera access.</p>
-      ${openInTabHtml() || '<p class="muted small">Open CammyChess directly in a browser tab to use the camera.</p>'}`);
-    return;
-  }
-  if (!cameraSupported() || !window.isSecureContext) {
-    modal(`<h2>📷 Board Cam</h2>
-      <p>Your browser won't give this page access to a camera.</p>
-      <p class="muted small">Cameras only work on pages served over <b>https://</b> (or from <code>localhost</code> on the same computer). Open CammyChess from its https address, or see the README for how to run it on your phone.</p>`);
+  const problem = deviceCameraProblem();
+  const phoneOk = phoneLinkSupported();
+  if (problem && !phoneOk) {
+    modal(problem === 'frame'
+      ? `<h2>📷 Board Cam</h2>
+        <p>This copy of CammyChess is embedded in another page that doesn't allow camera access.</p>
+        ${openInTabHtml() || '<p class="muted small">Open CammyChess directly in a browser tab to use the camera.</p>'}`
+      : `<h2>📷 Board Cam</h2>
+        <p>Your browser won't give this page access to a camera.</p>
+        <p class="muted small">Cameras only work on pages served over <b>https://</b> (or from <code>localhost</code> on the same computer). Open CammyChess from its https address, or see the README for how to run it on your phone.</p>`);
     return;
   }
   const prefs = loadPrefs();
-  const state = { botId: preset.botId || 'juniper', color: preset.color || 'w', speak: prefs.speak };
+  let source = preset.source || prefs.source || 'device';
+  if (problem) source = 'phone';
+  if (!phoneOk) source = 'device';
+  const state = { botId: preset.botId || 'juniper', color: preset.color || 'w', speak: prefs.speak, source };
+  const deviceNote = problem === 'frame' ? 'This page is embedded somewhere that blocks cameras, so use your phone.'
+    : problem ? "This page can't open a camera here (it needs https), so use your phone." : '';
   modal(`
     <h2>📷 Play on a real board</h2>
-    <p class="muted small">Point your laptop or phone camera at your chessboard. CammyChess reads your moves, then shows the bot's reply for you to make on the board.</p>
+    <p class="muted small">Point a camera at your chessboard. CammyChess reads your moves, then shows the bot's reply for you to make on the board.</p>
+    <label class="field-label">Camera</label>
+    <div class="seg" data-k="source">
+      <button data-v="device" ${problem ? 'disabled' : ''}>💻 This device</button><button data-v="phone" ${phoneOk ? '' : 'disabled'}>📱 My phone</button>
+    </div>
+    <p class="muted small cam-source-note">${deviceNote || 'With <b>My phone</b>, your phone films the board and the game plays on this screen.'}
+      <a href="#/phonecam" data-phonecam>On your phone, and the game is on a computer? Use this phone as the camera →</a></p>
     <div class="bot-grid">
       ${BOTS.map((b) => `
         <button class="bot-card" data-bot="${b.id}">
@@ -88,20 +108,22 @@ export function openCameraSetup(app, preset = {}) {
     wide: true,
     onOpen: (card, close) => {
       const sync = () => {
-        card.querySelectorAll('[data-k] [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === state.color));
+        card.querySelectorAll('[data-k=color] [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === state.color));
+        card.querySelectorAll('[data-k=source] [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === state.source));
         card.querySelectorAll('.bot-card').forEach((b) => b.classList.toggle('on', b.dataset.bot === state.botId));
       };
       sync();
       card.addEventListener('click', (e) => {
         const v = e.target.closest('[data-v]');
-        if (v) { state.color = v.dataset.v; sync(); }
+        if (v && !v.disabled) { state[v.closest('[data-k]').dataset.k] = v.dataset.v; sync(); }
         const b = e.target.closest('[data-bot]');
         if (b) { state.botId = b.dataset.bot; sync(); }
+        if (e.target.closest('[data-phonecam]')) { close(); return; }
         if (e.target.closest('[data-start]')) {
           state.speak = card.querySelector('[data-speak]').checked;
-          savePrefs({ ...loadPrefs(), speak: state.speak });
+          savePrefs({ ...loadPrefs(), speak: state.speak, source: state.source });
           close();
-          new CameraController(app, { botId: state.botId, color: state.color, speak: state.speak }).start();
+          new CameraController(app, { botId: state.botId, color: state.color, speak: state.speak, source: state.source }).start();
         }
       });
     },
@@ -197,6 +219,9 @@ export class CameraController extends PlayController {
     this.prefs = loadPrefs();
     if (opts.speak !== undefined) this.prefs.speak = opts.speak;
     this.feed = opts.feed || new CameraFeed();
+    this.source = opts.source === 'phone' ? 'phone' : 'device';
+    this.phone = null;          // PhoneHost while a phone is (or will be) the camera
+    this.phoneState = null;
     this.phase = 'calibrate';   // calibrate | human | thinking | replicate | sync
     this.ref = null;            // descriptors of the board as of the last accepted position
     this.model = null;          // what empty squares / White / Black pieces look like
@@ -216,6 +241,11 @@ export class CameraController extends PlayController {
     this.feed.onMotion = () => this.renderStatus();
     this.feed.onFrame = (f, motion) => this.onFrame(f, motion);
     this.feed.motionBase = Math.max(6, this.base * 0.65);
+    this.feed.onTurned = () => {
+      if (this.phase === 'calibrate') return;
+      this.status = { kind: 'bad', text: 'The camera picture turned (did the phone rotate?). Lock its rotation, then tap 📐 to set the corners again.' };
+      this.renderStatus();
+    };
     this.keepAwake();
     this.openCalibration();
   }
@@ -223,8 +253,49 @@ export class CameraController extends PlayController {
   destroy() {
     super.destroy();
     this.feed.stop();
+    this.closePhone();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     if (this.wakeLock) { this.wakeLock.release().catch(() => {}); this.wakeLock = null; }
+  }
+
+  // --- phone camera ---
+  startPhone() {
+    if (this.phone && !this.phone.closed) return this.phone;
+    const host = new PhoneHost();
+    this.phone = host;
+    host.onStream = async (stream) => {
+      if (host !== this.phone) return;
+      await this.feed.startStream(stream);
+      if (this.phase !== 'calibrate') this.mountPreview();
+      this.onPhoneChange && this.onPhoneChange();
+    };
+    host.onState = (s) => {
+      if (host !== this.phone) return;
+      const was = this.phoneState;
+      this.phoneState = s;
+      this.onPhoneChange && this.onPhoneChange();
+      if (this.phase === 'calibrate' || this.over) return;
+      if (s === 'lost' || s === 'relay-down') {
+        this.status = { kind: 'bad', text: 'Lost the phone camera. Make sure the CammyChess camera page is still open on your phone; it reconnects by itself.' };
+        this.renderStatus();
+      } else if (s === 'connected' && (was === 'lost' || was === 'connecting')) {
+        if (this.status && this.status.text.startsWith('Lost the phone')) this.status = null;
+        toast('Phone camera reconnected');
+        this.renderStatus();
+      }
+    };
+    host.start().catch(() => { if (host === this.phone) { this.phoneState = 'relay-down'; this.onPhoneChange && this.onPhoneChange(); } });
+    return host;
+  }
+
+  closePhone() {
+    if (this.phone) this.phone.close();
+    this.phone = null;
+    this.phoneState = null;
+  }
+
+  notifyPhone(text) {
+    if (this.phone) this.phone.notify(text);
   }
 
   async keepAwake() {
@@ -267,6 +338,7 @@ export class CameraController extends PlayController {
 
   announceBotMove(m) {
     this.view.board.setAutoShapes([{ from: m.from, to: m.to, color: 'b' }]);
+    this.notifyPhone(`${this.bot.emoji} ${this.bot.name} plays ${m.san}: ${m.from} → ${m.to}`);
     if (this.prefs.speak) speak(`${this.bot.name} plays ${sanToSpeech(m.san)}`);
   }
 
@@ -288,14 +360,16 @@ export class CameraController extends PlayController {
 
   end(result, reason) {
     super.end(result, reason);
+    this.notifyPhone('🏁 Game over');
     this.feed.stop();
+    this.closePhone();
     this.renderStatus();
   }
 
   action(a) {
     if (a === 'rematch') {
-      new CameraController(this.app, { botId: this.bot.id, color: this.human === 'w' ? 'b' : 'w', speak: this.prefs.speak }).start();
-    } else if (a === 'new') openCameraSetup(this.app, { botId: this.bot.id });
+      new CameraController(this.app, { botId: this.bot.id, color: this.human === 'w' ? 'b' : 'w', speak: this.prefs.speak, source: this.source }).start();
+    } else if (a === 'new') openCameraSetup(this.app, { botId: this.bot.id, source: this.source });
     else if (a === 'resync') this.resync();
     else if (a === 'calibrate') this.openCalibration();
     else if (a === 'scan') this.scanNow();
@@ -350,6 +424,7 @@ export class CameraController extends PlayController {
   }
 
   finishReplicate() {
+    if (this.expected) this.notifyPhone('♟ Your move');
     this.phase = 'human';
     this.expected = null;
     this.heat = null;
@@ -467,7 +542,7 @@ export class CameraController extends PlayController {
         <li>Tap the <b>4 corners of the playing area</b> (where the squares meet the border). Drag a dot to fine-tune it.</li>
       </ol>
       <div class="cam-calib">
-        <div class="cam-stage"><div class="cam-wait muted">Starting camera…</div><canvas class="cam-tap"></canvas></div>
+        <div class="cam-stage"><div class="cam-wait muted">Starting camera…</div><div class="cam-pair hidden"></div><canvas class="cam-tap"></canvas></div>
       </div>
       <div class="cam-calib-msg muted small"></div>
       <div class="row gap wrap cam-calib-tools">
@@ -540,6 +615,7 @@ export class CameraController extends PlayController {
           if (c === 'reset') { points = []; detected = null; feed.setCorners(null); analyse(); }
           else if (c === 'rotate') { rot = (rot + 1) % 4; redraw(); }
           else if (c === 'cancel') {
+            this.onPhoneChange = null;
             close();
             if (!this.model) { this.destroy(); location.hash = '#/home'; }
             else this.mountPreview();
@@ -550,16 +626,77 @@ export class CameraController extends PlayController {
             feed.setCorners(corners);
             await wait(300);
             await this.finishCalibration(corners, rot);
+            this.onPhoneChange = null;
             close();
           }
         });
         select.addEventListener('change', async () => {
+          if (select.value === 'phone') { this.source = 'phone'; feed.stop(); startPhoneCam(); return; }
+          const wasPhone = this.source === 'phone';
+          this.source = 'device';
+          this.closePhone();
           try { await feed.start(select.value); feed.video.play().catch(() => {}); this.prefs.deviceId = select.value; savePrefs(this.prefs); }
           catch (err) { toast('Could not open that camera'); }
+          if (wasPhone) { savePrefs({ ...this.prefs, source: 'device' }); goLive(); }
           setTimeout(analyse, 400);
         });
 
+        const pair = card.querySelector('.cam-pair');
+        const fillSelect = async () => {
+          const cams = deviceCameraProblem() ? [] : await CameraFeed.listCameras();
+          const usingPhone = this.source === 'phone';
+          select.innerHTML = cams.filter((d) => d.deviceId).map((d, i) => `<option value="${esc(d.deviceId)}" ${!usingPhone && d.deviceId === feed.deviceId ? 'selected' : ''}>${esc(d.label || `Camera ${i + 1}`)}</option>`).join('')
+            + (phoneLinkSupported() ? `<option value="phone" ${usingPhone ? 'selected' : ''}>📱 Phone camera</option>` : '');
+          select.classList.toggle('hidden', select.options.length < 2);
+        };
+        const goLive = () => {
+          stage.classList.add('live');
+          stage.classList.remove('pairing');
+          pair.classList.add('hidden');
+          fillSelect();
+          requestAnimationFrame(() => analyse());
+        };
+        const startPhoneCam = () => {
+          stage.classList.remove('live');
+          stage.classList.add('pairing');
+          pair.classList.remove('hidden');
+          const host = this.startPhone();
+          const url = phoneUrl(host.code);
+          const site = url.split('#')[0].replace(/^https?:\/\//, '').replace(/\/$/, '');
+          pair.innerHTML = `
+            <div class="cam-qr">${qrSvg(url)}</div>
+            <div class="cam-pair-text">
+              <b>Scan this with your phone's camera</b>
+              <ol>
+                <li>Scan the code. Or on your phone open <b>${esc(site)}</b>, go to Real Board, tap “Use this phone as the camera” and type <b class="cam-code">${esc(host.code)}</b>.</li>
+                <li>Allow the camera on your phone.</li>
+                <li>Stand the phone where it sees the whole board. Its picture appears here, and you tap the corners on this screen.</li>
+              </ol>
+              <div class="cam-pair-state muted small"></div>
+            </div>`;
+          const stateEl = pair.querySelector('.cam-pair-state');
+          this.onPhoneChange = () => {
+            if (feed.running && feed.remote && !stage.classList.contains('live')) { goLive(); toast('Phone camera connected'); }
+            const s = this.phoneState;
+            stateEl.textContent = {
+              waiting: 'Waiting for your phone…',
+              connecting: 'Phone found, connecting…',
+              connected: 'Connected',
+              lost: "Couldn't connect to the phone. Keep the camera page open on it; it keeps trying. Both devices on the same Wi-Fi works best.",
+              'relay-down': "Can't reach the pairing service. Check this computer's internet connection.",
+            }[s] || 'Waiting for your phone…';
+            if (stage.classList.contains('live') && s === 'lost') msg.textContent = '⚠️ Lost the phone camera. Keep the camera page open on your phone; it reconnects by itself.';
+          };
+          this.onPhoneChange();
+          fillSelect();
+        };
+
         const startCam = async () => {
+          if (this.source === 'phone') {
+            if (feed.running && feed.remote) goLive();
+            else startPhoneCam();
+            return;
+          }
           try {
             if (!feed.running) await feed.start(this.prefs.deviceId).catch(() => feed.start());
           } catch (err) {
@@ -568,13 +705,13 @@ export class CameraController extends PlayController {
               ? 'Camera access was blocked. Allow the camera for this site in your browser settings, then try again.'
               : 'No camera could be opened. ' + (err && err.message ? err.message : '');
             if (inFrame()) wait.insertAdjacentHTML('beforeend', `<br><br>CammyChess is running inside another page, which may block cameras. ${openInTabHtml()}`);
+            if (phoneLinkSupported()) {
+              wait.insertAdjacentHTML('beforeend', '<br><br><button class="btn primary" data-use-phone>📱 Use my phone instead</button>');
+              wait.querySelector('[data-use-phone]').onclick = () => { this.source = 'phone'; startPhoneCam(); };
+            }
             return;
           }
-          stage.classList.add('live');
-          const cams = await CameraFeed.listCameras();
-          select.innerHTML = cams.map((d, i) => `<option value="${esc(d.deviceId)}" ${d.deviceId === feed.deviceId ? 'selected' : ''}>${esc(d.label || `Camera ${i + 1}`)}</option>`).join('');
-          select.classList.toggle('hidden', cams.length < 2);
-          requestAnimationFrame(() => analyse());
+          goLive();
         };
         new ResizeObserver(() => redraw()).observe(canvas);
         startCam();
