@@ -435,8 +435,11 @@ pre.code { background: var(--bg); border: 1px solid var(--line); padding: 8px 14
 .cs-alert.warn { background: rgba(245, 185, 66, .14); color: var(--warn); }
 .cs-alert.bad { background: rgba(242, 85, 90, .14); color: var(--bad); }
 .cs-choices { display: flex; flex-wrap: wrap; gap: 6px; }
-.cam-preview { position: relative; border-radius: 10px; overflow: hidden; background: #000; line-height: 0; }
-.cam-preview video, .cam-stage video { width: 100%; height: auto; display: block; }
+.cam-preview { position: relative; flex: none; display: flex; justify-content: center; border-radius: 10px; overflow: hidden; background: #000; line-height: 0; }
+/* keeps the picture's own shape (tall phone pictures included) and never crops it */
+.cam-frame { position: relative; max-width: 100%; }
+.cam-preview video { width: auto; height: auto; max-width: 100%; max-height: min(340px, 45vh); display: block; }
+.cam-stage video { width: 100%; height: auto; display: block; }
 .cam-preview canvas, .cam-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cam-motion { position: absolute; top: 6px; right: 6px; line-height: 1.4; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 20px; background: rgba(0, 0, 0, .6); color: var(--warn); opacity: 0; transition: opacity .15s; }
 .cam-motion.on { opacity: 1; }

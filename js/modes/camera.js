@@ -840,7 +840,9 @@ export class CameraController extends PlayController {
   mountPreview() {
     const box = this.view.panel.querySelector('.cam-preview');
     if (!box || this.over) return;
-    box.insertBefore(this.feed.video, box.firstChild);
+    // the grid canvas sits in a frame exactly the size of the picture, so it lines up whatever the picture's shape
+    const frame = box.querySelector('.cam-frame');
+    frame.insertBefore(this.feed.video, frame.firstChild);
     this.feed.video.play().catch(() => {});
     box.classList.toggle('hidden', !this.feed.running);
   }
@@ -855,7 +857,7 @@ export class CameraController extends PlayController {
         <div class="opening-name muted small"></div>
       </div>
       <div class="cam-status"></div>
-      <div class="cam-preview hidden"><canvas></canvas><span class="cam-motion">✋ moving</span></div>
+      <div class="cam-preview hidden"><div class="cam-frame"><canvas></canvas></div><span class="cam-motion">✋ moving</span></div>
       <div class="cam-tools row gap">
         <button class="btn sm" data-a="resync" title="The real board matches the screen: use it as the reference">✓ Board matches</button>
         <button class="btn sm ghost" data-a="scan" title="Read the board again now">🔄 Scan</button>
