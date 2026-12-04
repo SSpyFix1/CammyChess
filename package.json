@@ -4,6 +4,7 @@
   "description": "CammyChess - play, learn and analyse chess in your browser",
   "type": "module",
   "private": true,
+  "engines": { "node": ">=18" },
   "scripts": {
     "start": "node server/server.js",
     "test": "node --test test/*.test.js"

@@ -1,0 +1,9 @@
+# Netlify: static site, no build step. Online play runs peer-to-peer (no server needed).
+[build]
+  publish = "."
+  command = ""
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "no-cache"

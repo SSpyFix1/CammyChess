@@ -1,6 +1,6 @@
 # CammyChess
 
-A full chess platform that runs in your browser: play bots or friends, play online, solve puzzles, analyse positions and get a coach-style review of every game. Everything is original (rules engine, AI, artwork, design) and it has **no runtime dependencies** except the tiny `ws` package for the online server.
+A full chess platform that runs in your browser: play bots or friends, play online, solve puzzles, analyse positions and get a coach-style review of every game. Everything is original (rules engine, AI, artwork, design) and it has **no build step**; the only third-party code is PeerJS (vendored, for peer-to-peer play) and the `ws` package for the optional Node server.
 
 ## Features
 
@@ -21,7 +21,36 @@ A full chess platform that runs in your browser: play bots or friends, play onli
 
 Your profile, games and settings live in `localStorage` in your browser.
 
-## Running it
+## Host it and play with friends
+
+CammyChess is a static site (plain HTML/CSS/JS, **no build step**), so any static host works.
+On a static host, **online play with friends runs peer-to-peer**: "Challenge a friend" gives you an
+invite link; when your friend opens it, their browser connects straight to yours over WebRTC and your
+browser acts as the game server (moves are still validated, clocks, chat, draw offers, rematch all work).
+Keep your tab open while you play. Quick pairing and the open-challenge lobby need the Node server (below).
+
+### Netlify
+1. Sign in at [app.netlify.com](https://app.netlify.com) with GitHub → **Add new site → Import an existing project**.
+2. Pick this repository and the branch to deploy. Settings are read from `netlify.toml` (no build command, publish `.`).
+3. Click **Deploy**. Share your `https://<name>.netlify.app` link.
+
+### Vercel
+1. Sign in at [vercel.com/new](https://vercel.com/new) with GitHub and import this repository.
+2. Framework preset **Other**, no build command, output directory `.` (already set in `vercel.json`).
+3. Click **Deploy**. Share your `https://<name>.vercel.app` link.
+
+### Cloudflare Pages
+1. In the Cloudflare dashboard go to **Workers & Pages → Create → Pages → Connect to Git** and pick this repository.
+2. Framework preset **None**, build command empty, build output directory `/`.
+3. Click **Save and Deploy**. Share your `https://<name>.pages.dev` link.
+
+All three redeploy automatically on every push to the branch you picked.
+
+> Peer-to-peer signaling uses the free public PeerJS server (`0.peerjs.com`) by default. Connections that
+> can't go direct fall back to PeerJS's public TURN relay. To use your own signaling server, set
+> `localStorage['cammychess.peer'] = '{"host":"…","port":443,"path":"/","secure":true}'`.
+
+### Full server (lobby + quick pairing + online ratings)
 
 Requires Node 18+.
 
@@ -30,11 +59,13 @@ npm install
 npm start
 ```
 
-Then open http://localhost:8080. Set `PORT` to change the port.
+Then open http://localhost:8080 (set `PORT` to change it). To host it, use any Node host that supports
+WebSockets: `render.yaml` sets up a free [Render](https://render.com) web service (New → Blueprint), and the
+`Dockerfile` works on Fly.io, Railway and similar. When the site is served by this server, online play uses
+it automatically; elsewhere it falls back to peer-to-peer.
 
-### Static hosting (no online play)
-
-Everything except online multiplayer is a static site, so you can host the repo on GitHub Pages, Netlify and so on. It has to be served over HTTP, because opening `index.html` as a file won't load the engine worker. For a quick local test you can run `python3 -m http.server`.
+For a quick local test of the static site only: `python3 -m http.server`. It has to be served over HTTP,
+because opening `index.html` as a file won't load the engine worker.
 
 ## Tests
 
@@ -61,6 +92,8 @@ js/board.js                   interactive board component
 js/game-view.js               board + player bars + clocks + move list
 js/modes/                     play, puzzles, analysis, review, online
 js/app.js                     routing, home, profile, settings, openings
+js/net/hub.js                 online game hub (matchmaking, clocks, validation), shared by server and P2P
+js/net/p2p.js                 serverless peer-to-peer transport (WebRTC via PeerJS)
 server/server.js              static server + WebSocket game server
 tools/build-puzzles.mjs       engine-verified puzzle builder
 test/                         node:test suite
