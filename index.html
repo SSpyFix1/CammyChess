@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CammyChess</title>
+  <meta name="description" content="CammyChess — play chess against bots or friends, solve puzzles, analyse and review your games.">
+  <meta name="theme-color" content="#151a24">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar">
+      <a class="brand" href="#/home" data-route="home">
+        <img src="assets/logo.svg" alt="" width="34" height="34">
+        <span>Cammy<b>Chess</b></span>
+      </a>
+      <nav>
+        <a class="nav-btn" href="#/home" data-route="home"><span>🏠</span>Home</a>
+        <a class="nav-btn" href="#/play" data-route="play"><span>♟</span>Play</a>
+        <a class="nav-btn" href="#/online" data-route="online"><span>🌐</span>Online</a>
+        <a class="nav-btn" href="#/puzzles" data-route="puzzles"><span>🧩</span>Puzzles</a>
+        <a class="nav-btn" href="#/rush" data-route="rush"><span>⚡</span>Puzzle Rush</a>
+        <a class="nav-btn" href="#/daily" data-route="daily"><span>📅</span>Daily Puzzle</a>
+        <a class="nav-btn" href="#/analysis" data-route="analysis"><span>🔍</span>Analysis</a>
+        <a class="nav-btn" href="#/openings" data-route="openings"><span>📖</span>Openings</a>
+      </nav>
+      <div class="sidebar-foot">
+        <a class="nav-btn" href="#/profile" data-route="profile"><span class="me-avatar">♞</span><span class="me-name">Guest</span></a>
+        <a class="nav-btn" href="#/settings" data-route="settings"><span>⚙️</span>Settings</a>
+      </div>
+    </aside>
+    <header class="topbar">
+      <button class="menu-toggle" aria-label="Menu">☰</button>
+      <a class="brand" href="#/home"><img src="assets/logo.svg" alt="" width="28" height="28"><span>Cammy<b>Chess</b></span></a>
+    </header>
+    <main>
+      <section class="view active" id="view-home"></section>
+      <section class="view" id="view-game"><div id="game-root"></div></section>
+      <section class="view" id="view-openings"></section>
+      <section class="view" id="view-profile"></section>
+      <section class="view" id="view-settings"></section>
+    </main>
+  </div>
+  <div id="modal" class="modal hidden"><div class="modal-card"></div></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript>CammyChess needs JavaScript enabled.</noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

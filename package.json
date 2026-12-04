@@ -1,0 +1,14 @@
+{
+  "name": "cammychess",
+  "version": "1.0.0",
+  "description": "CammyChess - play, learn and analyse chess in your browser",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

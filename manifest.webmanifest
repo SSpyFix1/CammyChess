@@ -1,0 +1,9 @@
+{
+  "name": "CammyChess",
+  "short_name": "CammyChess",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#151a24",
+  "theme_color": "#151a24",
+  "icons": [{ "src": "assets/logo.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
