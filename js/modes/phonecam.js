@@ -86,7 +86,8 @@ class PhoneCamPage {
         <div class="pc-top"><span class="pc-pill">Starting camera…</span></div>
         <div class="pc-note hidden"></div>
         <div class="pc-bottom">
-          <div class="pc-tip muted small">Put the phone on a stand where it sees the whole board, then lock screen rotation. Keep this page open during the game.</div>
+          <div class="pc-tip muted small">Put the phone on a stand where it sees the whole board and <b>lock its screen rotation</b> before you set the corners. Keep this page open during the game.</div>
+          <button class="btn pc-lock hidden">🔒 Keep this orientation</button>
           <div class="row gap">
             <select class="input pc-select hidden" aria-label="Camera"></select>
             <a class="btn ghost" href="#/home">Stop</a>
@@ -97,6 +98,37 @@ class PhoneCamPage {
     this.pill = this.root.querySelector('.pc-pill');
     this.select = this.root.querySelector('.pc-select');
     this.select.addEventListener('change', () => this.switchCamera(this.select.value));
+    // if the phone rotates, the picture switches between portrait and landscape and the computer has to find the board again
+    this.shape = null;
+    this.video.addEventListener('resize', () => {
+      const { videoWidth: w, videoHeight: h } = this.video;
+      if (!w || !h) return;
+      const shape = w > h ? 'landscape' : 'portrait';
+      if (this.shape && shape !== this.shape) this.showNote('⚠️ The phone turned. Keep it still and lock its rotation, or the computer may lose the board.');
+      this.shape = shape;
+    });
+    const lock = this.root.querySelector('.pc-lock');
+    const canLock = screen.orientation && typeof screen.orientation.lock === 'function' && document.fullscreenEnabled;
+    lock.classList.toggle('hidden', !canLock);
+    lock.addEventListener('click', () => this.lockOrientation(lock));
+  }
+
+  // Android browsers can hold the current orientation while the page is fullscreen.
+  async lockOrientation(btn) {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      await screen.orientation.lock(screen.orientation.type.startsWith('portrait') ? 'portrait' : 'landscape');
+      btn.textContent = '🔒 Orientation locked';
+      btn.disabled = true;
+      document.addEventListener('fullscreenchange', () => {
+        if (document.fullscreenElement) return;
+        btn.textContent = '🔒 Keep this orientation';
+        btn.disabled = false;
+      }, { once: true });
+    } catch {
+      btn.textContent = "Couldn't lock it: turn on rotation lock in your phone's settings";
+      btn.disabled = true;
+    }
   }
 
   setPill(text, kind = '') {

@@ -11,8 +11,8 @@ import { PlayController } from './play.js';
 import { CameraFeed, cameraSupported } from '../vision/camera.js';
 import { PhoneHost, phoneLinkSupported, phoneUrl } from '../vision/phonelink.js';
 import { qrSvg } from '../qr.js';
-import { orderCorners, isGoodQuad, boardToImage, applyH } from '../vision/geometry.js';
-import { squareDiffs, detectOrientation, learnModel, classify, squareToGrid, averageFeatures } from '../vision/vision.js';
+import { orderCorners, isGoodQuad, boardToImage, applyH, turnCandidates } from '../vision/geometry.js';
+import { squareDiffs, gridDiffs, median, detectOrientation, learnModel, classify, squareToGrid, averageFeatures } from '../vision/vision.js';
 import { inferMove, sanToSpeech } from '../vision/infer.js';
 
 const PREFS_KEY = 'cammychess.camera';
@@ -36,6 +36,7 @@ function speak(text) {
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const shapeOf = ([w, h]) => (w > h ? 'landscape' : 'portrait');
 
 // Full-page copy of the app, for when it runs embedded in a frame that blocks cameras.
 const STANDALONE_URL = 'https://sspyfix1.github.io/CammyChess/#/camera';
@@ -222,6 +223,8 @@ export class CameraController extends PlayController {
     this.source = opts.source === 'phone' ? 'phone' : 'device';
     this.phone = null;          // PhoneHost while a phone is (or will be) the camera
     this.phoneState = null;
+    this.cameraOff = null;      // 'turned' while finding the board after the picture turned, 'lost' if it couldn't
+    this.cornerSets = {};       // last good corners for a portrait and a landscape picture
     this.phase = 'calibrate';   // calibrate | human | thinking | replicate | sync
     this.ref = null;            // descriptors of the board as of the last accepted position
     this.model = null;          // what empty squares / White / Black pieces look like
@@ -241,11 +244,7 @@ export class CameraController extends PlayController {
     this.feed.onMotion = () => this.renderStatus();
     this.feed.onFrame = (f, motion) => this.onFrame(f, motion);
     this.feed.motionBase = Math.max(6, this.base * 0.65);
-    this.feed.onTurned = () => {
-      if (this.phase === 'calibrate') return;
-      this.status = { kind: 'bad', text: 'The camera picture turned (did the phone rotate?). Lock its rotation, then tap 📐 to set the corners again.' };
-      this.renderStatus();
-    };
+    this.feed.onTurned = (info) => setTimeout(() => this.onTurned(info), 0);
     this.keepAwake();
     this.openCalibration();
   }
@@ -298,6 +297,78 @@ export class CameraController extends PlayController {
     if (this.phone) this.phone.notify(text);
   }
 
+  // Remembers corners for the current shape of picture, for the next game.
+  saveCorners(corners, write = true) {
+    const shape = shapeOf([this.feed.canvas.width, this.feed.canvas.height]);
+    this.prefs.cornerSets = { ...(this.prefs.cornerSets || {}), [shape]: corners };
+    delete this.prefs.corners; // older single set, shape unknown
+    if (write) savePrefs(this.prefs);
+  }
+
+  // --- the camera picture turned between portrait and landscape ---
+  onTurned(info) {
+    if (this.over || this.destroyed) return;
+    if (this._calibTurned) { this._calibTurned(); return; } // corner setup is open: tap them again
+    if (this.phase === 'calibrate' || !this.ref) return;
+    if (info.corners) this.cornerSets[shapeOf(info.from)] = info.corners;
+    this.cameraOff = 'turned';
+    this.choices = null;
+    this.heat = null;
+    this.renderStatus();
+    // wait for the picture to settle; a phone flipping back and forth restarts the wait
+    clearTimeout(this._turnTimer);
+    this._turnTimer = setTimeout(() => this.refindBoard(), 1200);
+  }
+
+  async refindBoard() {
+    if (this.over || this.destroyed || this._refinding) return;
+    this._refinding = true;
+    try {
+      const feed = this.feed;
+      const { width: w, height: h } = feed.canvas;
+      const shape = shapeOf([w, h]);
+      const other = shape === 'portrait' ? 'landscape' : 'portrait';
+      const candidates = [];
+      // corners that worked the last time the picture had this shape (the phone was turned back)
+      if (this.cornerSets[shape]) candidates.push(this.cornerSets[shape]);
+      if (this.cornerSets[other]) {
+        const from = shape === 'portrait' ? [Math.max(w, h), Math.min(w, h)] : [Math.min(w, h), Math.max(w, h)];
+        for (const c of turnCandidates(this.cornerSets[other], from, [w, h])) candidates.push(c.corners);
+      }
+      let best = null;
+      for (const c of candidates) {
+        if (c.some(([x, y]) => x < -0.01 || x > 1.01 || y < -0.01 || y > 1.01)) continue; // board would be out of the picture
+        if (!isGoodQuad(c.map(([x, y]) => [x * w, y * h]), 12)) continue;
+        feed.setCorners(c);
+        const frames = [];
+        for (let i = 0; i < 3; i++) { await wait(90); const f = feed.features(); if (f) frames.push(f); }
+        if (!frames.length || this.destroyed) continue;
+        // how far the typical square is from how it looked before: small when the grid sits on the board again
+        const score = median(Array.from(gridDiffs(this.ref, averageFeatures(frames))));
+        if (!best || score < best.score) best = { corners: c, score };
+      }
+      if (this.destroyed || this.over) return;
+      if (feed.canvas.width !== w || feed.canvas.height !== h) return; // turned again meanwhile; that schedules another try
+      if (best && best.score <= this.base * 0.75) {
+        feed.setCorners(best.corners);
+        this.cornerSets[shape] = best.corners;
+        this.saveCorners(best.corners);
+        savePrefs(this.prefs);
+        this.cameraOff = null;
+        toast('Camera turned: found the board again');
+        this.notifyPhone('✓ Found the board again. Lock the phone\'s rotation so it stays put.');
+      } else {
+        // keep a grid on the picture so a turn back is still noticed; moves aren't read meanwhile
+        if (best) feed.setCorners(best.corners);
+        this.cameraOff = 'lost';
+        this.notifyPhone('⚠️ The picture turned. Turn the phone back, or set the corners again on the computer.');
+      }
+      this.renderStatus();
+    } finally {
+      this._refinding = false;
+    }
+  }
+
   async keepAwake() {
     try { if (navigator.wakeLock) this.wakeLock = await navigator.wakeLock.request('screen'); } catch { /* not allowed */ }
   }
@@ -312,7 +383,7 @@ export class CameraController extends PlayController {
   onUserMove(from, to, promotion) {
     const fromCamera = this._cameraMove;
     const ok = super.onUserMove(from, to, promotion);
-    if (ok && !fromCamera && !this.over) {
+    if (ok && !fromCamera && !this.over && !this.cameraOff) {
       // entered on screen: trust that the real board now shows this position
       const f = this.feed.stillFeatures();
       if (f) this.ref = f;
@@ -387,6 +458,7 @@ export class CameraController extends PlayController {
   // The player says the real board matches the screen: take it as the new reference.
   resync() {
     if (this.over) return;
+    if (this.cameraOff) { toast('The camera picture turned: set the corners again first (📐)'); return; }
     const f = this.feed.stillFeatures();
     if (!f) { toast('Camera not ready'); return; }
     this.ref = f;
@@ -418,7 +490,7 @@ export class CameraController extends PlayController {
 
   confirmReplicated() {
     if (this.phase !== 'replicate') return;
-    const f = this.feed.stillFeatures();
+    const f = this.cameraOff ? null : this.feed.stillFeatures();
     if (f) this.ref = f;
     this.finishReplicate();
   }
@@ -451,6 +523,7 @@ export class CameraController extends PlayController {
 
   onStill(f, manual = false) {
     if (this.over || !this.ref || !this.model) return;
+    if (this.cameraOff) { if (manual) toast('Set the corners again first (📐)'); return; }
     if (this.phase !== 'human' && this.phase !== 'replicate') return;
     const diffs = squareDiffs(this.ref, f, this.rot);
     const occupancy = classify(f, this.model);
@@ -530,7 +603,8 @@ export class CameraController extends PlayController {
   // --- calibration ---
   openCalibration() {
     const feed = this.feed;
-    let points = feed.corners ? feed.corners.slice() : (this.prefs.corners || []).slice();
+    // start from the current corners, or the ones saved for this shape of picture (set once the camera is live)
+    let points = feed.corners ? feed.corners.slice() : [];
     let rot = this.rot;
     let detected = null;
     let drag = -1;
@@ -591,6 +665,14 @@ export class CameraController extends PlayController {
           redraw();
         };
 
+        this._calibTurned = () => {
+          points = [];
+          detected = null;
+          feed.setCorners(null);
+          msg.innerHTML = '⚠️ The camera picture turned (did the phone rotate?). Lock its rotation, then tap the 4 corners again.';
+          redraw();
+        };
+
         const toNorm = (e) => {
           const r = canvas.getBoundingClientRect();
           return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
@@ -616,6 +698,7 @@ export class CameraController extends PlayController {
           else if (c === 'rotate') { rot = (rot + 1) % 4; redraw(); }
           else if (c === 'cancel') {
             this.onPhoneChange = null;
+            this._calibTurned = null;
             close();
             if (!this.model) { this.destroy(); location.hash = '#/home'; }
             else this.mountPreview();
@@ -625,6 +708,7 @@ export class CameraController extends PlayController {
             go.disabled = true;
             feed.setCorners(corners);
             await wait(300);
+            this._calibTurned = null;
             await this.finishCalibration(corners, rot);
             this.onPhoneChange = null;
             close();
@@ -650,6 +734,10 @@ export class CameraController extends PlayController {
           select.classList.toggle('hidden', select.options.length < 2);
         };
         const goLive = () => {
+          if (!points.length && !feed.corners) {
+            const saved = this.prefs.cornerSets && this.prefs.cornerSets[shapeOf([feed.canvas.width, feed.canvas.height])];
+            if (saved) points = saved.map((p) => p.slice());
+          }
           stage.classList.add('live');
           stage.classList.remove('pairing');
           pair.classList.add('hidden');
@@ -726,9 +814,12 @@ export class CameraController extends PlayController {
     if (!frames.length) { toast('Camera not ready'); return; }
     const f = averageFeatures(frames);
     this.rot = rot;
-    this.prefs.corners = corners;
+    this.saveCorners(corners, false);
     this.prefs.rot = rot;
     savePrefs(this.prefs);
+    clearTimeout(this._turnTimer);
+    this.cameraOff = null;
+    this.cornerSets = { [shapeOf([this.feed.canvas.width, this.feed.canvas.height])]: corners };
     const firstTime = !this.model;
     const c = this.view.chess;
     // the real board is in the position on screen (the start, or the current game when recalibrating)
@@ -834,6 +925,12 @@ export class CameraController extends PlayController {
     }
     if (!this.over && this.status && this.phase !== 'sync') {
       html += `<div class="cs-alert ${this.status.kind}">${esc(this.status.text)}</div>`;
+    }
+    if (!this.over && this.cameraOff && this.phase !== 'calibrate') {
+      // shown until the board is found again, whatever else happens meanwhile
+      html += this.cameraOff === 'lost'
+        ? `<div class="cs-alert bad">The camera picture turned and the board isn't where it was. Turn the phone back the way it was, or set the corners again.</div><button class="btn sm primary" data-a="calibrate">📐 Set corners again</button>`
+        : '<div class="cs-alert warn">The camera picture turned (did the phone rotate?). Finding the board again…</div>';
     }
     if (!this.over && this.choices && this.phase === 'human') {
       html += `<div class="cs-choices">${this.choices.list.map((c, i) => `<button class="btn sm" data-choice="${i}">${esc(c.move.san)}</button>`).join('')}<button class="btn sm ghost" data-choice="none">Something else</button></div>`;

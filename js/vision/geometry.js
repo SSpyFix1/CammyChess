@@ -71,3 +71,20 @@ export function isGoodQuad(q, minSide = 20) {
 export function boardToImage(corners) {
   return homography([[0, 0], [8, 0], [8, 8], [0, 8]], corners);
 }
+
+// Where the board's corners (normalised, as tapped) may have gone when the
+// camera picture switches between portrait and landscape (from/to: [w, h]):
+//   upright  the phone was turned and the picture kept upright (auto-rotate):
+//            same scene, same centre, frame now wider or taller
+//   cw/ccw   the picture itself turned a quarter turn (the phone didn't move,
+//            but its orientation sensor flipped)
+// Corner order is kept, so each grid square still maps to the same board square.
+export function turnCandidates(corners, from, to) {
+  const [w0, h0] = from, [w1, h1] = to;
+  const s = Math.sqrt((w1 * h1) / (w0 * h0));
+  return [
+    { kind: 'upright', corners: corners.map(([x, y]) => [(x * w0 * s + (w1 - w0 * s) / 2) / w1, (y * h0 * s + (h1 - h0 * s) / 2) / h1]) },
+    { kind: 'cw', corners: corners.map(([x, y]) => [1 - y, x]) },
+    { kind: 'ccw', corners: corners.map(([x, y]) => [y, 1 - x]) },
+  ];
+}

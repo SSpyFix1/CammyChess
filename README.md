@@ -56,6 +56,8 @@ Choose **📱 My phone** under *Camera* when you start a Real Board game on your
 2. Allow the camera on the phone and stand it where it sees the whole board. Lock its screen rotation.
 3. The phone's picture appears on the computer. Tap the four corners there and play as normal. The bot's moves show on the computer and also on the phone's screen.
 
+If the phone does rotate (auto-rotate, or its orientation sensor flipping while it's tilted on a stand), the picture switches between portrait and landscape. CammyChess stops reading moves, works out where the board went by comparing against how it looked before, and carries on; if the phone actually moved and the board can't be found, it asks you to turn the phone back or set the corners again. On Android the phone page also has a *Keep this orientation* button. Corners are remembered separately for portrait and landscape pictures.
+
 Keep the camera page open on the phone during the game. If the connection drops, or either page is reloaded, they find each other again by themselves: the computer remembers its code.
 
 How it connects: the video goes straight from the phone to the computer over WebRTC. To find each other, the two devices swap a few short connection messages through the free public relay [ntfy.sh](https://ntfy.sh), on a channel named after the pairing code. No video or game data goes through the relay. Both devices on the same Wi-Fi works best; on very restrictive networks (some office or school networks) a direct connection may not be possible.

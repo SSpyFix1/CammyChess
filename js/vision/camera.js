@@ -26,7 +26,7 @@ export class CameraFeed {
     this.onFrame = null;       // (features, motion) every processed frame
     this.onStill = null;       // (averaged features) once the board settles after movement
     this.onMotion = null;      // () when movement starts
-    this.onTurned = null;      // () when the picture switches between portrait and landscape
+    this.onTurned = null;      // ({ from, to, corners }) when the picture switches between portrait and landscape
     this.shouldRun = () => true; // processing pauses while this returns false
     this._timer = null;
     this._prev = null;
@@ -90,11 +90,13 @@ export class CameraFeed {
     const w = Math.round(vw * s), h = Math.round(vh * s);
     if (this.canvas.width !== w || this.canvas.height !== h) {
       // the picture turned between portrait and landscape (a phone rotated): the corners no longer fit
-      const turned = this.corners && this.canvas.width && (this.canvas.width > this.canvas.height) !== (w > h);
-      if (turned && this.onTurned) this.onTurned();
+      const from = [this.canvas.width, this.canvas.height];
+      const corners = this.corners;
+      const turned = from[0] > 0 && (from[0] > from[1]) !== (w > h);
       this.canvas.width = w;
       this.canvas.height = h;
       if (this.corners) this.setCorners(this.corners);
+      if (turned && this.onTurned) this.onTurned({ from, to: [w, h], corners });
     }
   }
 
