@@ -2,6 +2,8 @@
 
 A full chess platform that runs in your browser: play bots or friends, play online, solve puzzles, analyse positions and get a coach-style review of every game. Everything is original (rules engine, AI, artwork, design) and it has **no runtime dependencies** except the tiny `ws` package for the online server.
 
+**Play it now: https://sspyfix1.github.io/CammyChess/** (GitHub Pages: everything works there except online play, which needs the Node server below.)
+
 ## Features
 
 | Area | What you get |
@@ -35,7 +37,7 @@ Then open http://localhost:8080. Set `PORT` to change the port.
 
 ### Static hosting (no online play)
 
-Everything except online multiplayer is a static site, so you can host the repo on GitHub Pages, Netlify and so on. It has to be served over HTTP, because opening `index.html` as a file won't load the engine worker. For a quick local test you can run `python3 -m http.server`.
+Everything except online multiplayer is a static site, so you can host the repo on GitHub Pages, Netlify and so on. The live copy at https://sspyfix1.github.io/CammyChess/ is served by GitHub Pages from the root of `main` (the `.nojekyll` file keeps Pages from running Jekyll). It has to be served over HTTP, because opening `index.html` as a file won't load the engine worker. For a quick local test you can run `python3 -m http.server`.
 
 ## Playing on a real board
 
@@ -50,7 +52,7 @@ If a move is misread you can drag it on the screen board instead, or use **Takeb
 
 How it works: the camera image is mapped onto an 8×8 grid using the corners you tapped. When the board goes still after your hand leaves it, each square is compared with how it looked after the previous move, and the legal move that best explains the change is chosen. Because the game starts from the known starting position, the app never has to recognise individual piece types. It does learn what empty squares and White and Black pieces look like, which helps tell moves apart.
 
-Browsers only allow camera access on secure pages: **https://** or `http://localhost`. On a laptop, `npm start` and http://localhost:8080 works. To use your **phone's** camera, open the site from an https address (e.g. after deploying it to GitHub Pages, Netlify or similar). A plain `http://192.168…` LAN address will not get camera access.
+Browsers only allow camera access on secure pages: **https://** or `http://localhost`. On a laptop, `npm start` and http://localhost:8080 works. To use your **phone's** camera, open the site from an https address, such as the live copy at https://sspyfix1.github.io/CammyChess/#/camera (or your own deploy on GitHub Pages, Netlify or similar). A plain `http://192.168…` LAN address will not get camera access.
 
 ## Tests
 
